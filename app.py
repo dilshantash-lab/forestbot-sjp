@@ -23,8 +23,8 @@ MAX_SOURCES_SHOWN = 3
 DEFAULT_MIN_SCORE = 0.0
 
 # The document set (Pinecone namespace) made by reindex.py
-NAMESPACE = "clean"
-NAMESPACE_LABEL = "clean text"
+NAMESPACE = "clean_v2"      # made by reindex.py version 3 (has titles + authors). The old set is "clean".
+NAMESPACE_LABEL = "clean text v2 (titles + authors)"
 
 NO_INFO_MESSAGE = (
     "ඔබේ ප්‍රශ්නයට අදාළ තොරතුරු දැනට ForestBot.SJP හි ලේඛන ගබඩාවේ සොයාගත නොහැකි විය.\n\n"
@@ -53,8 +53,16 @@ SYSTEM_INSTRUCTION = (
     "context says about it.\n"
     "6. Reply with exactly NO_INFO only if the context contains nothing at all related "
     "to the question.\n"
-    "7. Reply in the same language as the question. Keep act names, section numbers "
-    "and amounts exactly as written in the context."
+    "7. Reply in the same language as the question. If the question is in English, answer "
+    "in English even when some sources are in Sinhala. Keep act names, section numbers "
+    "and amounts exactly as written in the context.\n"
+    "8. SECTION NUMBERS: whenever a fact comes from an Act, Ordinance, regulation or "
+    "guideline, state the section / regulation / condition number exactly as it appears in "
+    "the context text (for example 'Forest Ordinance, section 6(2)'). Use only numbers that "
+    "are really visible in the context. If the number is not visible in the retrieved text, "
+    "write 'section number not shown in the retrieved text' instead of guessing.\n"
+    "9. Name each document by the title and author written in its source header "
+    "(for example: Title - Author, page 12). Never replace the title with a file name."
 )
 
 WORD = re.compile(r"^[\(\[\"'“‘]?[A-Za-z][A-Za-z0-9'’\-/]*[\)\]\"'”’.,;:!?]*$")
@@ -243,7 +251,7 @@ if prompt := st.chat_input("Ask ForestBot.SJP any Forestry and Environmental Sci
             for match in matches:
                 meta = match.get("metadata", {}) or {}
                 score = float(match.get("score", 0))
-                file_name = clean_name(meta.get("file_name", "Unknown document"))
+                file_name = meta.get("doc_title") or clean_name(meta.get("file_name", "Unknown document"))
                 page = meta.get("page_label", meta.get("page_number", "-"))
                 text = get_chunk_text(meta)
 
