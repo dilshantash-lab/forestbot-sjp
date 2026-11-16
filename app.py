@@ -17,8 +17,10 @@ GROQ_API_KEY = st.secrets["GROQ_API_KEY"]
 INDEX_NAME = "forest-bot-index"
 EMBED_MODEL_NAME = "BAAI/bge-small-en-v1.5"   # must match the model used to build the index
 GROQ_MODEL = "openai/gpt-oss-120b"
-TOP_K = 8                    # how many chunks to fetch from Pinecone
-MAX_CONTEXT_CHARS = 9000     # keeps the request small enough for Groq's free limits
+TOP_K = 10                   # how many chunks are finally sent to the model
+FETCH_K = 30                 # how many chunks are fetched from Pinecone before filtering
+MAX_PER_DOC = 3              # at most this many chunks from one document (stops one paper filling every slot)
+MAX_CONTEXT_CHARS = 10500    # keeps the request small enough for Groq's free limits
 MAX_SOURCES_SHOWN = 3
 DEFAULT_MIN_SCORE = 0.0
 
@@ -232,7 +234,7 @@ if prompt := st.chat_input("Ask ForestBot.SJP any Forestry and Environmental Sci
                 try:
                     results = pinecone_index.query(
                         vector=query_vector,
-                        top_k=TOP_K,
+                        top_k=FETCH_K,
                         include_metadata=True,
                         namespace=namespace,
                     )
@@ -246,6 +248,7 @@ if prompt := st.chat_input("Ask ForestBot.SJP any Forestry and Environmental Sci
             used_sources = []        # (file, page) in score order, no repeats
             debug_rows = []
             seen_texts = set()
+            per_doc = {}
             total_chars = 0
 
             for match in matches:
@@ -255,14 +258,20 @@ if prompt := st.chat_input("Ask ForestBot.SJP any Forestry and Environmental Sci
                 page = meta.get("page_label", meta.get("page_number", "-"))
                 text = get_chunk_text(meta)
 
+                doc_key = meta.get("file_name", file_name)
                 status = "no"
-                if not text:
+                if len(context_blocks) >= TOP_K:
+                    status = "not needed"
+                elif per_doc.get(doc_key, 0) >= MAX_PER_DOC:
+                    status = "same doc limit"
+                elif not text:
                     status = "no text"
                 elif not looks_readable(text):
                     status = "garbled"
                 elif score >= min_score and text not in seen_texts:
                     if total_chars + len(text) <= MAX_CONTEXT_CHARS:
                         seen_texts.add(text)
+                        per_doc[doc_key] = per_doc.get(doc_key, 0) + 1
                         total_chars += len(text)
                         context_blocks.append(
                             f"[Source {len(context_blocks) + 1}] ({file_name}, page {page})\n{text}"
