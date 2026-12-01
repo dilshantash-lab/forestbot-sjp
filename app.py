@@ -64,7 +64,10 @@ SYSTEM_INSTRUCTION = (
     "are really visible in the context. If the number is not visible in the retrieved text, "
     "write 'section number not shown in the retrieved text' instead of guessing.\n"
     "9. Name each document by the title and author written in its source header "
-    "(for example: Title - Author, page 12). Never replace the title with a file name."
+    "(for example: Title - Author, page 12). Never replace the title with a file name.\n"
+    "10. CITATIONS: after each fact write the source number in square brackets like [1] or "
+    "[2][4], using plain ASCII brackets only. Cite only sources that really contain the fact. "
+    "Never cite a source that does not mention the place or topic asked about."
 )
 
 WORD = re.compile(r"^[\(\[\"'“‘]?[A-Za-z][A-Za-z0-9'’\-/]*[\)\]\"'”’.,;:!?]*$")
@@ -246,6 +249,7 @@ if prompt := st.chat_input("Ask ForestBot.SJP any Forestry and Environmental Sci
 
             context_blocks = []
             used_sources = []        # (file, page) in score order, no repeats
+            source_by_no = {}        # source number -> (file, page)
             debug_rows = []
             seen_texts = set()
             per_doc = {}
@@ -273,6 +277,7 @@ if prompt := st.chat_input("Ask ForestBot.SJP any Forestry and Environmental Sci
                         seen_texts.add(text)
                         per_doc[doc_key] = per_doc.get(doc_key, 0) + 1
                         total_chars += len(text)
+                        source_by_no[len(context_blocks) + 1] = (file_name, page)
                         context_blocks.append(
                             f"[Source {len(context_blocks) + 1}] ({file_name}, page {page})\n{text}"
                         )
@@ -322,9 +327,17 @@ if prompt := st.chat_input("Ask ForestBot.SJP any Forestry and Environmental Sci
                     if not reply:
                         answer = EMPTY_REPLY_MESSAGE
                     elif not reply.startswith("NO_INFO"):
+                        reply = re.sub(r"[【\[]\s*(?:Source\s*)?(\d+)\s*[】\]]", r"[\1]", reply)
                         answer = reply
                         answer_ok = True
-                        for file_name, page in used_sources[:MAX_SOURCES_SHOWN]:
+                        cited = []
+                        for n in re.findall(r"\[(\d+)\]", reply):
+                            src = source_by_no.get(int(n))
+                            if src and src not in cited:
+                                cited.append(src)
+                        shown = cited if cited else used_sources
+                        notes.append(f"sources cited in answer: {len(cited)}")
+                        for file_name, page in shown[:MAX_SOURCES_SHOWN]:
                             sources_text += f"• **{file_name}**  \n"
                             if str(page) not in ("-", ""):
                                 sources_text += f"  📄 Page: {page}  \n"
